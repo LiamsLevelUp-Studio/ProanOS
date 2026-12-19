@@ -457,19 +457,35 @@ interface LicenseRecord {
 }
 
 const LICENSE_FILE = path.resolve(__dirname, '.proanos-licenses.json');
-// Pre-seeded SHA-256 hash of the initial single-use license key (never stored in plaintext)
+// Pre-seeded SHA-256 hashes of single-use, non-expiring license keys (never stored in plaintext)
 const INITIAL_LICENSES: LicenseRecord[] = [
-  {
-    keyHash: '70753a1581d2848a96639c805e588f2342d3cdf528d2f6c4b5dd18f802e63a01',
-    used: false,
-  },
+  { keyHash: '70753a1581d2848a96639c805e588f2342d3cdf528d2f6c4b5dd18f802e63a01', used: false },
+  { keyHash: 'e4a97f7308e4fb0d9ae62306f56930bb5645cec609dc564e2425df9d969ff168', used: false },
+  { keyHash: '273a535adb451032f54b36dfa71c1f65f126b6bf3d41d7cd2d4b162cb6f0c0da', used: false },
+  { keyHash: 'eeb9e7604f32bbc1df6301f102533f82a06f3e3d7fd066e59c40e5ced468c91e', used: false },
+  { keyHash: '2ac748f4aee0db29815ff3b741860c347c0fab942b6f1cee29ce2dc923a647ad', used: false },
+  { keyHash: '5bccae5180e9121b857ac491250c4235e1af7cd1dde4f92536620372255e2c05', used: false },
+  { keyHash: 'd0dde977357666da304c3a9f4eca205279d409cb1cc7d38099e3ce54f5510cdd', used: false },
+  { keyHash: '24beab8939b12d3c9002459b3a10c5d8c822d121145ee4b6d1779f7c629f1f3d', used: false },
+  { keyHash: '2cc36ebf31cd1ba9fdb10630270d8024ccf087976b786524d64df252cbbda516', used: false },
+  { keyHash: 'fcfcb149b5638256ce2ce40bea30c3eb62088c8f1c40f00c41a00e67e655cd15', used: false },
+  { keyHash: '6e89afd8623a800f470bec63c1c2b8f7f910ceea56e03786699c6a9f8a3dbbd7', used: false },
 ];
 
 function loadLicenses(): LicenseRecord[] {
   try {
     if (fs.existsSync(LICENSE_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(LICENSE_FILE, 'utf-8'));
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        const existingHashes = new Set(parsed.map((r: LicenseRecord) => r.keyHash));
+        const additions = INITIAL_LICENSES.filter((r) => !existingHashes.has(r.keyHash));
+        if (additions.length > 0) {
+          const merged = [...parsed, ...additions];
+          fs.writeFileSync(LICENSE_FILE, JSON.stringify(merged, null, 2));
+          return merged;
+        }
+        return parsed;
+      }
     }
   } catch {
     // Re-seed if unreadable

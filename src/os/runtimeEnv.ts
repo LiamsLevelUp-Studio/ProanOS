@@ -1,7 +1,19 @@
 import { sha256Text } from './crypto';
 
-// Pre-seeded SHA-256 hash matching the backend license store for static hosts (e.g. GitHub Pages)
-const INITIAL_LICENSE_HASH = '70753a1581d2848a96639c805e588f2342d3cdf528d2f6c4b5dd18f802e63a01';
+// Pre-seeded SHA-256 hashes of single-use, non-expiring license keys for static hosts (e.g. GitHub Pages)
+const VALID_STATIC_LICENSE_HASHES: string[] = [
+  '70753a1581d2848a96639c805e588f2342d3cdf528d2f6c4b5dd18f802e63a01',
+  'e4a97f7308e4fb0d9ae62306f56930bb5645cec609dc564e2425df9d969ff168',
+  '273a535adb451032f54b36dfa71c1f65f126b6bf3d41d7cd2d4b162cb6f0c0da',
+  'eeb9e7604f32bbc1df6301f102533f82a06f3e3d7fd066e59c40e5ced468c91e',
+  '2ac748f4aee0db29815ff3b741860c347c0fab942b6f1cee29ce2dc923a647ad',
+  '5bccae5180e9121b857ac491250c4235e1af7cd1dde4f92536620372255e2c05',
+  'd0dde977357666da304c3a9f4eca205279d409cb1cc7d38099e3ce54f5510cdd',
+  '24beab8939b12d3c9002459b3a10c5d8c822d121145ee4b6d1779f7c629f1f3d',
+  '2cc36ebf31cd1ba9fdb10630270d8024ccf087976b786524d64df252cbbda516',
+  'fcfcb149b5638256ce2ce40bea30c3eb62088c8f1c40f00c41a00e67e655cd15',
+  '6e89afd8623a800f470bec63c1c2b8f7f910ceea56e03786699c6a9f8a3dbbd7',
+];
 const STATIC_REDEEMED_STORAGE_KEY = 'proanos_static_redeemed_licenses_v1';
 
 let backendCheckPromise: Promise<boolean> | null = null;
@@ -39,6 +51,15 @@ export async function hasBackendApi(): Promise<boolean> {
   return backendCheckPromise;
 }
 
+function timingSafeHexEqual(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 export async function redeemLicenseClientFallback(
   email: string,
   licenseKey: string,
@@ -53,12 +74,13 @@ export async function redeemLicenseClientFallback(
   }
 
   const submittedHash = await sha256Text(cleanKey);
-  // Constant-time comparison against allowed hash
-  let diff = submittedHash.length ^ INITIAL_LICENSE_HASH.length;
-  for (let i = 0; i < Math.min(submittedHash.length, INITIAL_LICENSE_HASH.length); i++) {
-    diff |= submittedHash.charCodeAt(i) ^ INITIAL_LICENSE_HASH.charCodeAt(i);
+  let matched = false;
+  for (const h of VALID_STATIC_LICENSE_HASHES) {
+    if (timingSafeHexEqual(submittedHash, h)) {
+      matched = true;
+    }
   }
-  if (diff !== 0) {
+  if (!matched) {
     return { ok: false, error: 'Invalid license key.' };
   }
 
