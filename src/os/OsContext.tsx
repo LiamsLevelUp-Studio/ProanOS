@@ -107,21 +107,7 @@ export function OsProvider({ children }: { children: React.ReactNode }) {
         await seedDefaultVfs();
         const [loadedUsers, loadedSettings] = await Promise.all([loadUsers(), loadSettings()]);
         if (!active) return;
-        // Ensure proanfunyt@gmail.com / proanfunyt licensed account is promoted to admin
-        const migratedUsers = await Promise.all(
-          loadedUsers.map(async (u) => {
-            const isTarget =
-              u.username.toLowerCase() === 'proanfunyt' ||
-              (u.email || '').toLowerCase() === 'proanfunyt@gmail.com';
-            if (isTarget && u.role !== 'admin') {
-              const promoted: OsUser = { ...u, role: 'admin' };
-              await saveUser(promoted);
-              return promoted;
-            }
-            return u;
-          }),
-        );
-        setUsers(migratedUsers);
+        setUsers(loadedUsers);
         setSettings(loadedSettings);
       } catch (err) {
         console.error('ProanOS boot error:', err);
@@ -265,6 +251,12 @@ export function OsProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (identifier: string, password: string) => {
+      if (users.length === 0) {
+        return {
+          ok: false,
+          error: 'No account is activated on this browser yet. Switch to Activate Key to create one.',
+        };
+      }
       const clean = identifier.trim().toLowerCase();
       const target = users.find((u) => u.username === clean || (u.email || '').toLowerCase() === clean);
       if (!target) return { ok: false, error: 'Account not found for that email or username.' };

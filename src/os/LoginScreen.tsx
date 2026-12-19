@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { ArrowRight, KeyRound, Mail, UserPlus } from 'lucide-react';
+import { ArrowRight, KeyRound, LogIn, Mail, UserPlus } from 'lucide-react';
 import { WALLPAPERS } from './constants';
 import { useOs } from './OsContext';
 
 export function LoginScreen() {
   const { users, settings, login, createUserAccount } = useOs();
-  const isFirstBoot = users.length === 0;
+  const hasAccounts = users.length > 0;
 
-  const [mode, setMode] = useState<'login' | 'register'>(isFirstBoot ? 'register' : 'login');
-  const [identifier, setIdentifier] = useState(users[0]?.email || users[0]?.username || '');
+  const [mode, setMode] = useState<'login' | 'register'>(hasAccounts ? 'login' : 'register');
+  const [identifier, setIdentifier] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -23,12 +23,21 @@ export function LoginScreen() {
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const dateStr = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
+  const switchMode = (nextMode: 'login' | 'register') => {
+    setMode(nextMode);
+    setError('');
+  };
+
+  const unlockAutofill = (e: React.FocusEvent<HTMLInputElement>) => {
+    e.currentTarget.removeAttribute('readonly');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      if (mode === 'register' || isFirstBoot) {
+      if (mode === 'register') {
         if (password !== confirmPw) {
           setError('Passwords do not match.');
           setBusy(false);
@@ -37,7 +46,7 @@ export function LoginScreen() {
         const res = await createUserAccount(username, email, displayName, password, licenseKey);
         if (!res.ok) setError(res.error || 'Could not activate account.');
       } else {
-        const res = await login(identifier || users[0]?.email || users[0]?.username || '', password);
+        const res = await login(identifier, password);
         if (!res.ok) setError(res.error || 'Sign in failed.');
       }
     } finally {
@@ -63,50 +72,81 @@ export function LoginScreen() {
 
         <form
           onSubmit={handleSubmit}
+          autoComplete="off"
           className="w-full rounded-2xl bg-zinc-950/80 backdrop-blur-2xl border border-red-500/20 p-6 shadow-2xl text-slate-100"
         >
+          {/* Mode Switcher: Sign In vs Activate Key */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 mb-5 rounded-xl bg-white/5 border border-white/10">
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                mode === 'login'
+                  ? 'bg-red-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <LogIn size={13} />
+              <span>Sign In</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('register')}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                mode === 'register'
+                  ? 'bg-red-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <UserPlus size={13} />
+              <span>Activate Key</span>
+            </button>
+          </div>
+
           <div className="mb-5">
             <h2 className="text-lg font-semibold text-white">
-              {isFirstBoot ? 'Activate ProanOS' : mode === 'register' ? 'Activate New Account' : 'Sign In'}
+              {mode === 'login' ? 'Sign In to ProanOS' : hasAccounts ? 'Activate New Account' : 'Activate ProanOS'}
             </h2>
             <p className="mt-1 text-xs text-slate-300">
-              {isFirstBoot || mode === 'register'
-                ? 'Enter your email address and single-use license key to create your account.'
-                : 'Sign in with your licensed email address and password.'}
+              {mode === 'login'
+                ? 'Enter your email or username and password to unlock your desktop.'
+                : 'Enter your email address and single-use license key to create your account.'}
             </p>
           </div>
 
-          {!isFirstBoot && mode === 'login' && (
+          {mode === 'login' && (
             <>
-              <div className="mb-3 flex flex-wrap gap-2">
-                {users.map((u) => {
-                  const idVal = u.email || u.username;
-                  const active = (identifier || users[0]?.email || users[0]?.username) === idVal;
-                  return (
-                    <button
-                      type="button"
-                      key={u.username}
-                      onClick={() => {
-                        setIdentifier(idVal);
-                        setError('');
-                      }}
-                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                        active
-                          ? 'bg-red-600/30 border-red-500/60 text-white'
-                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                      }`}
-                    >
-                      <span
-                        className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
-                        style={{ backgroundColor: u.avatarColor }}
+              {hasAccounts && (
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {users.map((u) => {
+                    const idVal = u.email || u.username;
+                    const active = identifier === idVal;
+                    return (
+                      <button
+                        type="button"
+                        key={u.username}
+                        onClick={() => {
+                          setIdentifier(idVal);
+                          setError('');
+                        }}
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                          active
+                            ? 'bg-red-600/30 border-red-500/60 text-white'
+                            : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                        }`}
                       >
-                        {u.displayName.slice(0, 1).toUpperCase()}
-                      </span>
-                      <span>{u.displayName}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <span
+                          className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
+                          style={{ backgroundColor: u.avatarColor }}
+                        >
+                          {u.displayName.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span>{u.displayName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="mb-3">
                 <label className="block text-[11px] font-medium text-slate-300 mb-1">Email or Username</label>
@@ -114,10 +154,14 @@ export function LoginScreen() {
                   <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="text"
+                    name="proanos_login_identifier"
+                    autoComplete="off"
+                    readOnly
+                    onFocus={unlockAutofill}
                     required
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder="Enter email or username"
                     className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-white/10 border border-white/15 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500 allow-select"
                   />
                 </div>
@@ -125,7 +169,7 @@ export function LoginScreen() {
             </>
           )}
 
-          {(mode === 'register' || isFirstBoot) && (
+          {mode === 'register' && (
             <div className="space-y-3 mb-3">
               <div>
                 <label className="block text-[11px] font-medium text-slate-300 mb-1">Email Address</label>
@@ -133,15 +177,13 @@ export function LoginScreen() {
                   <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="email"
+                    name="proanos_reg_email"
+                    autoComplete="off"
+                    readOnly
+                    onFocus={unlockAutofill}
                     required
-                    autoFocus
                     value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (!username && e.target.value.includes('@')) {
-                        setUsername(e.target.value.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, ''));
-                      }
-                    }}
+                    onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
                     className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-white/10 border border-white/15 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500 allow-select"
                   />
@@ -154,6 +196,10 @@ export function LoginScreen() {
                   <KeyRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-red-400" />
                   <input
                     type="text"
+                    name="proanos_reg_license"
+                    autoComplete="off"
+                    readOnly
+                    onFocus={unlockAutofill}
                     required
                     value={licenseKey}
                     onChange={(e) => setLicenseKey(e.target.value.toUpperCase())}
@@ -168,10 +214,14 @@ export function LoginScreen() {
                   <label className="block text-[11px] font-medium text-slate-300 mb-1">Display Name</label>
                   <input
                     type="text"
+                    name="proanos_reg_display"
+                    autoComplete="off"
+                    readOnly
+                    onFocus={unlockAutofill}
                     required
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Alex"
+                    placeholder="Your name"
                     className="w-full px-3 py-2 text-sm rounded-lg bg-white/10 border border-white/15 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500 allow-select"
                   />
                 </div>
@@ -179,10 +229,14 @@ export function LoginScreen() {
                   <label className="block text-[11px] font-medium text-slate-300 mb-1">Username</label>
                   <input
                     type="text"
+                    name="proanos_reg_user"
+                    autoComplete="off"
+                    readOnly
+                    onFocus={unlockAutofill}
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="alex"
+                    placeholder="username"
                     className="w-full px-3 py-2 text-sm rounded-lg bg-white/10 border border-white/15 text-white placeholder:text-slate-400 font-mono focus:outline-none focus:ring-2 focus:ring-red-500 allow-select"
                   />
                 </div>
@@ -195,6 +249,10 @@ export function LoginScreen() {
               <label className="block text-[11px] font-medium text-slate-300 mb-1">Password</label>
               <input
                 type="password"
+                name="proanos_pw_entry"
+                autoComplete="new-password"
+                readOnly
+                onFocus={unlockAutofill}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -203,11 +261,15 @@ export function LoginScreen() {
               />
             </div>
 
-            {(mode === 'register' || isFirstBoot) && (
+            {mode === 'register' && (
               <div>
                 <label className="block text-[11px] font-medium text-slate-300 mb-1">Confirm Password</label>
                 <input
                   type="password"
+                  name="proanos_pw_confirm"
+                  autoComplete="new-password"
+                  readOnly
+                  onFocus={unlockAutofill}
                   required
                   value={confirmPw}
                   onChange={(e) => setConfirmPw(e.target.value)}
@@ -232,26 +294,12 @@ export function LoginScreen() {
             <span>
               {busy
                 ? 'Verifying...'
-                : mode === 'register' || isFirstBoot
+                : mode === 'register'
                   ? 'Redeem Key & Activate'
-                  : 'Unlock Desktop'}
+                  : 'Sign In'}
             </span>
             <ArrowRight size={15} />
           </button>
-
-          {!isFirstBoot && (
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setError('');
-              }}
-              className="mt-3 w-full flex items-center justify-center gap-1.5 py-1.5 text-xs text-slate-300 hover:text-white transition-colors"
-            >
-              <UserPlus size={13} />
-              <span>{mode === 'login' ? 'Activate another account with key' : 'Back to sign in'}</span>
-            </button>
-          )}
         </form>
       </div>
     </div>
