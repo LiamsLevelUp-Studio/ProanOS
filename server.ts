@@ -94,14 +94,19 @@ async function validateExternalUrl(rawUrl: string): Promise<URL> {
 
 async function safeFetchWithRedirects(
   rawUrl: string,
-  maxRedirects = 5,
+  maxRedirects = 6,
   extraHeaders?: Record<string, string>,
 ): Promise<{ response: globalThis.Response; finalUrl: string }> {
   let currentUrl = rawUrl;
+  const cookieJar = new Map<string, string>();
+
   for (let i = 0; i <= maxRedirects; i++) {
     const valid = await validateExternalUrl(currentUrl);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
+    const cookieHeader = Array.from(cookieJar.entries())
+      .map(([k, v]) => `${k}=${v}`)
+      .join('; ');
     let response: globalThis.Response;
     try {
       response = await fetch(valid.toString(), {
@@ -113,21 +118,22 @@ async function safeFetchWithRedirects(
           Accept:
             'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
           'Accept-Language': 'en-US,en;q=0.9',
-          'Cache-Control': 'no-cache',
-          Pragma: 'no-cache',
-          'Sec-CH-UA': '"Chromium";v="134", "Google Chrome";v="134", "Not:A-Brand";v="24"',
-          'Sec-CH-UA-Mobile': '?0',
-          'Sec-CH-UA-Platform': '"Windows"',
-          'Sec-Fetch-Dest': 'document',
-          'Sec-Fetch-Mode': 'navigate',
-          'Sec-Fetch-Site': 'none',
-          'Sec-Fetch-User': '?1',
-          'Upgrade-Insecure-Requests': '1',
+          ...(cookieHeader ? { Cookie: cookieHeader } : {}),
           ...(extraHeaders || {}),
         },
       });
     } finally {
       clearTimeout(timer);
+    }
+
+    const setCookies =
+      typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
+    for (const sc of setCookies) {
+      const nv = (sc.split(';')[0] || '').trim();
+      const eq = nv.indexOf('=');
+      if (eq > 0) {
+        cookieJar.set(nv.slice(0, eq).trim(), nv.slice(eq + 1).trim());
+      }
     }
 
     if (response.status >= 300 && response.status < 400) {
