@@ -1,0 +1,6 @@
+{
+  "name": "ProanOS",
+  "description": "A complete browser-based desktop operating system featuring a persistent virtual file system, window manager, Linux/Windows-compatible terminal, code editor, real web browser proxy, custom .posapp package runtime, binary inspector, Gemini AI coding assistant, and educational security lab.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
