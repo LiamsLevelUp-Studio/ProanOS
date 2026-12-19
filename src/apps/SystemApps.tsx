@@ -39,6 +39,7 @@ export function SettingsApp({ payload }: { payload?: Record<string, unknown> }) 
     createUserAccount,
     removeUserAccount,
     updateUserRole,
+    setUserPin,
     openApp,
     notify,
   } = useOs();
@@ -56,6 +57,8 @@ export function SettingsApp({ payload }: { payload?: Record<string, unknown> }) 
   const [newDisplay, setNewDisplay] = useState('');
   const [newPass, setNewPass] = useState('');
   const [newKey, setNewKey] = useState('');
+  const [myNewPin, setMyNewPin] = useState('');
+  const [pinBusy, setPinBusy] = useState(false);
 
   // Audio devices & live mic test state
   const [speakers, setSpeakers] = useState<MediaDeviceInfo[]>([]);
@@ -175,6 +178,10 @@ export function SettingsApp({ payload }: { payload?: Record<string, unknown> }) 
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!/^\d{4,12}$/.test(newPass)) {
+      notify('Invalid PIN', 'Windows PIN must be 4 to 12 digits.', 'error');
+      return;
+    }
     const res = await createUserAccount(newUser, newEmail, newDisplay, newPass, newKey);
     if (res.ok) {
       setNewUser('');
@@ -184,6 +191,23 @@ export function SettingsApp({ payload }: { payload?: Record<string, unknown> }) 
       setNewKey('');
     } else {
       notify('Account Error', res.error || 'Could not create user.', 'error');
+    }
+  };
+
+  const handleUpdateMyPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    setPinBusy(true);
+    try {
+      const res = await setUserPin(currentUser.username, myNewPin);
+      if (res.ok) {
+        setMyNewPin('');
+        notify('Windows PIN Updated', 'Your lock screen PIN has been saved.', 'success');
+      } else {
+        notify('PIN Error', res.error || 'Could not update PIN.', 'error');
+      }
+    } finally {
+      setPinBusy(false);
     }
   };
 
@@ -717,13 +741,54 @@ export function SettingsApp({ payload }: { payload?: Record<string, unknown> }) 
               </div>
             </div>
 
+            {currentUser && (
+              <form onSubmit={handleUpdateMyPin} className="p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-3 max-w-md">
+                <div className="font-semibold">
+                  {currentUser.pinHash ? 'Change Windows PIN' : 'Set Windows PIN'} ({currentUser.displayName})
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Unlock the login screen with only a 4 to 12 digit numeric PIN.
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    required
+                    type="password"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={12}
+                    value={myNewPin}
+                    onChange={(e) => setMyNewPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                    placeholder="Enter new 4–12 digit PIN"
+                    className="flex-1 px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-white/10 tracking-widest"
+                  />
+                  <button
+                    type="submit"
+                    disabled={pinBusy}
+                    className="px-4 py-1.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-500 disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {pinBusy ? 'Saving...' : 'Save PIN'}
+                  </button>
+                </div>
+              </form>
+            )}
+
             <form onSubmit={handleAddUser} className="p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-3 max-w-md">
               <div className="font-semibold flex items-center gap-1.5"><UserPlus size={14} /> Add Licensed User</div>
               <input required type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="Email Address" className="w-full px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-white/10" />
               <input required value={newKey} onChange={(e) => setNewKey(e.target.value.toUpperCase())} placeholder="Single-Use License Key (PROAN-...)" className="w-full px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-white/10 font-mono" />
               <input required value={newDisplay} onChange={(e) => setNewDisplay(e.target.value)} placeholder="Display Name" className="w-full px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-white/10" />
               <input required value={newUser} onChange={(e) => setNewUser(e.target.value)} placeholder="username" className="w-full px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-white/10 font-mono" />
-              <input required type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="Password (min 4 chars)" className="w-full px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-white/10" />
+              <input
+                required
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={12}
+                value={newPass}
+                onChange={(e) => setNewPass(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                placeholder="Windows PIN (4–12 digits)"
+                className="w-full px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-white/10 tracking-widest"
+              />
               <button type="submit" className="px-4 py-1.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-500">Redeem Key & Create</button>
             </form>
           </div>

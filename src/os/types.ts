@@ -78,6 +78,7 @@ export interface OsUser {
   email: string;
   displayName: string;
   passwordHash: string;
+  pinHash?: string;
   salt: string;
   role: 'admin' | 'user';
   avatarColor: string;

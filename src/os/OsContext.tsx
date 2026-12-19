@@ -22,6 +22,13 @@ interface OsContextValue {
   terminalRunRequest: { path: string; code?: string; lang?: string; id: number } | null;
   aiContext: { file: string; code: string } | null;
   login: (identifier: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginWithPin: (username: string, pin: string) => Promise<{ ok: boolean; error?: string }>;
+  setUserPin: (
+    username: string,
+    newPin: string,
+    currentPassword?: string,
+    signInAfter?: boolean,
+  ) => Promise<{ ok: boolean; error?: string }>;
   createUserAccount: (
     username: string,
     email: string,
@@ -190,7 +197,7 @@ export function OsProvider({ children }: { children: React.ReactNode }) {
       }
       const clean = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
       if (clean.length < 2) return { ok: false, error: 'Username must be at least 2 alphanumeric characters.' };
-      if (password.length < 4) return { ok: false, error: 'Password must be at least 4 characters.' };
+      if (password.length < 4) return { ok: false, error: 'PIN must be at least 4 digits.' };
       if (users.some((u) => u.username === clean)) return { ok: false, error: 'That username already exists.' };
       if (users.some((u) => (u.email || '').toLowerCase() === cleanEmail)) {
         return { ok: false, error: 'That email address is already registered.' };
@@ -229,6 +236,7 @@ export function OsProvider({ children }: { children: React.ReactNode }) {
         email: cleanEmail,
         displayName: displayName.trim() || clean,
         passwordHash,
+        pinHash: passwordHash,
         salt,
         role: users.length === 0 ? 'admin' : role,
         avatarColor: AVATAR_COLORS[users.length % AVATAR_COLORS.length],
@@ -261,12 +269,69 @@ export function OsProvider({ children }: { children: React.ReactNode }) {
       const target = users.find((u) => u.username === clean || (u.email || '').toLowerCase() === clean);
       if (!target) return { ok: false, error: 'Account not found for that email or username.' };
       const computed = await hashPassword(password, target.salt);
-      if (computed !== target.passwordHash) return { ok: false, error: 'Incorrect password. Please try again.' };
+      if (computed !== target.passwordHash && computed !== target.pinHash) {
+        return { ok: false, error: 'Incorrect password. Please try again.' };
+      }
       setCurrentUser(target);
       setStage('desktop');
       return { ok: true };
     },
     [users],
+  );
+
+  const loginWithPin = useCallback(
+    async (username: string, pin: string) => {
+      if (users.length === 0) {
+        return {
+          ok: false,
+          error: 'No account is activated on this browser yet. Activate with a license key first.',
+        };
+      }
+      const clean = username.trim().toLowerCase();
+      const target = users.find((u) => u.username.toLowerCase() === clean);
+      if (!target) return { ok: false, error: 'Selected account was not found.' };
+      const computed = await hashPassword(pin, target.salt);
+      const expected = target.pinHash || target.passwordHash;
+      if (computed !== expected) {
+        return { ok: false, error: 'The PIN is incorrect. Try again.' };
+      }
+      setCurrentUser(target);
+      setStage('desktop');
+      return { ok: true };
+    },
+    [users],
+  );
+
+  const setUserPin = useCallback(
+    async (username: string, newPin: string, currentPassword?: string, signInAfter?: boolean) => {
+      const cleanPin = newPin.trim();
+      if (!/^\d{4,12}$/.test(cleanPin)) {
+        return { ok: false, error: 'PIN must be 4 to 12 digits.' };
+      }
+      const target = users.find((u) => u.username === username);
+      if (!target) return { ok: false, error: 'User account not found.' };
+
+      if (!currentUser || currentUser.username !== username) {
+        if (!currentPassword) {
+          return { ok: false, error: 'Enter your current password to create a PIN.' };
+        }
+        const computedPw = await hashPassword(currentPassword, target.salt);
+        if (computedPw !== target.passwordHash) {
+          return { ok: false, error: 'Incorrect current password.' };
+        }
+      }
+
+      const nextPinHash = await hashPassword(cleanPin, target.salt);
+      const updated: OsUser = { ...target, pinHash: nextPinHash };
+      await saveUser(updated);
+      setUsers((prev) => prev.map((u) => (u.username === username ? updated : u)));
+      setCurrentUser((prev) => (prev?.username === username ? updated : signInAfter ? updated : prev));
+      if (signInAfter) {
+        setStage('desktop');
+      }
+      return { ok: true };
+    },
+    [users, currentUser],
   );
 
   const removeUserAccount = useCallback(
@@ -578,6 +643,8 @@ export function OsProvider({ children }: { children: React.ReactNode }) {
       terminalRunRequest,
       aiContext,
       login,
+      loginWithPin,
+      setUserPin,
       createUserAccount,
       removeUserAccount,
       updateUserRole,
@@ -618,6 +685,8 @@ export function OsProvider({ children }: { children: React.ReactNode }) {
       terminalRunRequest,
       aiContext,
       login,
+      loginWithPin,
+      setUserPin,
       createUserAccount,
       removeUserAccount,
       updateUserRole,
